@@ -65,6 +65,7 @@ DEFAULTS: dict = {
         "offset_v": 0.0,            # add to motor readings to match a multimeter at the battery
         "read_period_s": 1.0,       # one motor is read per period (rotating)
         "critical_countdown_s": 10.0,
+        "enforce": True,            # False: low/critical levels only warn (no stopping, no torque off)
         "state_file": "/tmp/mero-battery.json",
     },
     "stream": {"port": 9870, "hz": 20.0},

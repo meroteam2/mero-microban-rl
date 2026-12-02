@@ -185,3 +185,20 @@ def test_policy_gyro_frame_from_metadata():
     assert WalkPolicy(str(dr), "imu", prefer_meta=False).gyro_frame == "imu"      # --gyro-frame wins
     up = WalkPolicy(str(models / "walk.onnx"), "imu", prefer_meta=True)          # no gyro_frame in metadata
     assert up.gyro_frame == "imu" and not up.gyro_from_meta
+
+
+def test_battery_warn_only_when_not_enforced():
+    r = SimRobot(hz=40)
+    r.mon.tau = 0.5
+    r.cfg["battery"]["enforce"] = False
+    r.cfg["battery"]["critical_countdown_s"] = 2.0
+    r.stand_up()
+    r.key(term.KEY_SPACE)
+    r.ctl.cmd_des[:] = [0.1, 0, 0]
+    r.run_until(lambda: False, 2.0)
+    r.plant.vin = 6.3                         # straight to CRITICAL: warn, keep walking
+    assert r.run_until(lambda: r.mon.status.level == bat.CRITICAL, 8.0), r.events
+    r.run_until(lambda: False, 4.0)           # past the countdown
+    assert r.ctl.state == WALK, r.events
+    assert any("경고만" in e for e in r.events)
+    assert all(m.torque for m in r.plant.motors.values())

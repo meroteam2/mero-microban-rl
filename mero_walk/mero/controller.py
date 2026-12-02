@@ -126,8 +126,10 @@ class WalkController:
             self.emit(f"관절 값을 읽지 못했습니다: {e}")
             return
         if self.mon.status.level >= bat.CRITICAL:
-            self.emit("배터리 위험 수준이라 토크를 켜지 않습니다. 충전하세요.")
-            return
+            if self._bat_enforce():
+                self.emit("배터리 위험 수준이라 토크를 켜지 않습니다. 충전하세요.")
+                return
+            self.emit(f"\a⚠ 배터리 위험 {self.mon.status.filtered_v:.2f}V (경고만: battery.enforce=false)")
         out = [n for n in JOINTS
                if not (JOINT_RANGE[n][0] - 0.05 <= self.q[n] <= JOINT_RANGE[n][1] + 0.05)]
         if out:
@@ -148,7 +150,9 @@ class WalkController:
         if self.state != STAND:
             return "서 있는 상태(STAND)에서만 걷기를 시작할 수 있습니다"
         if self.mon.status.level >= bat.LOW:
-            return f"배터리 {self.mon.status.filtered_v:.2f}V: 걷기 금지 (충전 필요)"
+            if self._bat_enforce():
+                return f"배터리 {self.mon.status.filtered_v:.2f}V: 걷기 금지 (충전 필요)"
+            self.emit(f"\a⚠ 배터리 {self.mon.status.filtered_v:.2f}V: 충전 필요 (경고만: battery.enforce=false)")
         s = self.imu.latest()
         if not s.valid or time.perf_counter() - s.t > 0.2:
             return "IMU 데이터가 없습니다"
@@ -250,6 +254,10 @@ class WalkController:
             self.quit = True
 
     # ------------------------------------------------------------------ battery
+    def _bat_enforce(self) -> bool:
+        """battery.enforce=false: low/critical voltage only warns (e.g. the voltage source is not the pack)."""
+        return bool(self.cfg["battery"].get("enforce", True))
+
     def _battery(self, t: float) -> None:
         period = float(self.cfg["battery"]["read_period_s"])
         if t - self.vread_last < period:
@@ -277,6 +285,8 @@ class WalkController:
             lvl = s.level
             if lvl == bat.WARN:
                 self.emit(f"\a⚠ 배터리 주의 {s.filtered_v:.2f}V: 곧 충전하세요")
+            elif not self._bat_enforce() and lvl in (bat.LOW, bat.CRITICAL):
+                self.emit(f"\a⚠⚠ 배터리 {bat.LEVEL_KO[lvl]} {s.filtered_v:.2f}V: 곧 꺼질 수 있습니다. 충전하세요 (경고만)")
             elif lvl == bat.LOW:
                 self.emit(f"\a⚠⚠ 배터리 부족 {s.filtered_v:.2f}V: 걷기를 멈추고 더 이상 시작하지 않습니다")
                 self.stop_walk("배터리 부족")
