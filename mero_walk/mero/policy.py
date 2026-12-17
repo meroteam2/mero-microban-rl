@@ -15,7 +15,10 @@ from .joints import POLICY_ORDER_DEFAULT
 
 
 class WalkPolicy:
-    def __init__(self, path: str, gyro_frame: str = "imu", prefer_meta: bool = False):
+    def __init__(self, path: str, gyro_frame: str = "imu", prefer_meta: bool = False, *,
+                 action_scale_multiplier: float = 1.0):
+        if not math.isfinite(action_scale_multiplier) or action_scale_multiplier <= 0:
+            raise ValueError("action_scale_multiplier must be finite and positive")
         self.path = str(path)
         self.last_obs = None
         import onnxruntime as ort
@@ -44,11 +47,26 @@ class WalkPolicy:
             raise ValueError(f"ONNX metadata has no default_joint_pos for {missing}")
         self.default = np.array([default[n] for n in self.order], dtype=np.float32)
         self.default_pose = {n: float(default[n]) for n in self.order}
-        self.action_scale = float(meta.get("action_scale", "1.0").split(",")[0])
+        self.action_scale = float(meta.get("action_scale", "1.0").split(",")[0]) * action_scale_multiplier
         base = 6 + 3 * self.act_size + 3
         if self.obs_size not in (base, base + 2):
             raise ValueError(f"unexpected observation size {self.obs_size} (expected {base} or {base + 2})")
         self.use_phase = self.obs_size == base + 2
+        self.phase_period_steps = None
+        self.phase_control_hz = None
+        self.phase_command_threshold = None
+        if self.use_phase and "phase_period_steps" in meta:
+            self.phase_period_steps = int(meta["phase_period_steps"])
+            self.phase_control_hz = float(meta.get("control_hz", "nan"))
+            self.phase_command_threshold = float(meta.get("phase_command_l1_threshold", "nan"))
+            if (
+                self.phase_period_steps < 2
+                or not math.isfinite(self.phase_control_hz)
+                or self.phase_control_hz <= 0
+                or not math.isfinite(self.phase_command_threshold)
+                or self.phase_command_threshold < 0
+            ):
+                raise ValueError("invalid gait phase metadata")
         # Our own exports record the gyro frame they were trained with; use it unless told otherwise.
         self.gyro_from_meta = prefer_meta and meta.get("gyro_frame") in ("imu", "body")
         if self.gyro_from_meta:
@@ -73,13 +91,21 @@ class WalkPolicy:
         obs[6 + 2 * n:6 + 3 * n] = self.last_action
         obs[6 + 3 * n:9 + 3 * n] = cmd
         if self.use_phase:
-            if np.mean(np.abs(cmd)) > 0.01:
+            if self.phase_period_steps is not None:
+                if np.abs(cmd).sum() > self.phase_command_threshold:
+                    angle = math.tau * self.phase_step / self.phase_period_steps
+                    obs[-2:] = math.cos(angle), math.sin(angle)
+                    self.phase_step = (self.phase_step + 1) % self.phase_period_steps
+                else:
+                    obs[-2:] = 0.0
+                    self.phase_step = 0
+            elif np.mean(np.abs(cmd)) > 0.01:
                 self.phase_step += 1
+                angle = math.tau * (self.phase_step % 20) / 20
+                obs[-2:] = math.cos(angle), math.sin(angle)
             else:
                 self.phase_step = 0
-            ph = (self.phase_step % 20) / 20 * 2 * math.pi
-            obs[9 + 3 * n] = math.cos(ph)
-            obs[10 + 3 * n] = math.sin(ph)
+                obs[-2:] = 1.0, 0.0
         return obs
 
     def step(self, gyro, proj_grav, q, dq, cmd) -> dict[str, float]:

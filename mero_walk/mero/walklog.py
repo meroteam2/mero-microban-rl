@@ -4,7 +4,7 @@
     logs/walk_YYYYmmdd_HHMMSS.json   policy/gain/calibration context of that walk
 
 Columns: time and state, commands, IMU, all 19 joint angles/velocities (sim convention),
-the policy's observation vector and raw action, the joint targets written to the motors,
+the policy's observation vector, raw action and targets, and the effective motor goals,
 battery voltage, read errors and any status message ("event") emitted on that tick.
 The robot can lose power mid-walk, so the files are made durable as they are written: the
 directory entry right away, then the rows every 0.3 s (fsync on a background thread, so a slow
@@ -65,13 +65,15 @@ class WalkLog:
         self._events: list[str] = []
         self._order: list[str] = []
         self._obs_n = 0
+        self._extra_cols: tuple[str, ...] = ()
         self._sync: threading.Thread | None = None
 
     @property
     def active(self) -> bool:
         return self.f is not None
 
-    def start(self, order: list[str], obs_n: int, meta: dict) -> Path | None:
+    def start(self, order: list[str], obs_n: int, meta: dict,
+              *, extra_cols: tuple[str, ...] = ()) -> Path | None:
         if not self.enabled:
             return None
         self.close("restart")
@@ -83,6 +85,7 @@ class WalkLog:
             self.path = self.dir / f"walk_{stamp}_{k}.csv"
             k += 1
         self._order, self._obs_n = list(order), int(obs_n)
+        self._extra_cols = extra_cols
         with open(self.path.with_suffix(".json"), "w", encoding="utf-8") as jf:
             jf.write(json.dumps(meta, indent=2, ensure_ascii=False, default=str))
             jf.flush()
@@ -95,7 +98,8 @@ class WalkLog:
                 + [f"q_{n}" for n in JOINTS] + [f"dq_{n}" for n in JOINTS]
                 + [f"obs_{i}" for i in range(self._obs_n)]
                 + [f"act_{n}" for n in self._order] + [f"tgt_{n}" for n in self._order]
-                + ["volt", "read_errors", "event"])
+                + [f"sent_{n}" for n in self._order]
+                + list(self._extra_cols) + ["volt", "read_errors", "event"])
         self.f = open(self.path, "w", encoding="utf-8", buffering=1 << 16)
         self.f.write(",".join(cols) + "\n")
         self.f.flush()
@@ -111,7 +115,8 @@ class WalkLog:
             self._events.append(str(msg))
 
     def row(self, state: str, cmd_des, cmd, imu, q: dict, dq: dict, obs, act, tgt: dict | None,
-            volt: float | None, read_errors: int) -> None:
+            volt: float | None, read_errors: int, sent: dict | None = None,
+            *, extra: dict | None = None) -> None:
         if self.f is None:
             return
         now = time.monotonic()
@@ -128,6 +133,8 @@ class WalkLog:
                 + (list(np.asarray(obs, float)) if obs is not None else [math.nan] * self._obs_n)
                 + (list(np.asarray(act, float)) if act is not None else [math.nan] * len(self._order))
                 + [(tgt or {}).get(n, math.nan) for n in self._order]
+                + [(sent or {}).get(n, math.nan) for n in self._order]
+                + [(extra or {}).get(name) for name in self._extra_cols]
                 + [volt if volt is not None else math.nan, read_errors, " | ".join(self._events)])
         self._events.clear()
         self.f.write(",".join(_fmt(v) for v in vals) + "\n")

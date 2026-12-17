@@ -7,8 +7,6 @@ motor's raw position lives in calibration.py.
 """
 from __future__ import annotations
 
-import math
-
 # Order used for every 19-vector in this package (state streaming, calibration UI).
 JOINTS: list[str] = [
     "left_hip_yaw", "left_hip_roll", "left_hip_pitch", "left_knee", "left_ankle_pitch", "left_ankle_roll",
@@ -51,21 +49,12 @@ DEFAULT_SIGN: dict[str, float] = {
     "head": 1.0,
 }
 
-_d = math.radians
-# Upstream NEUTRAL_POSE: the standing pose the robot ramps to after torque-on.
-STAND_POSE: dict[str, float] = {
-    "left_hip_yaw": 0.0, "left_hip_roll": _d(5.0), "left_hip_pitch": _d(-10.0), "left_knee": 0.0,
-    "left_ankle_pitch": 0.0, "left_ankle_roll": _d(-5.0),
-    "right_hip_yaw": 0.0, "right_hip_roll": _d(-5.0), "right_hip_pitch": _d(-10.0), "right_knee": 0.0,
-    "right_ankle_pitch": 0.0, "right_ankle_roll": _d(5.0),
-    "left_shoulder_pitch": _d(10.0), "left_shoulder_roll": _d(10.0), "left_elbow": _d(-20.0),
-    "right_shoulder_pitch": _d(10.0), "right_shoulder_roll": _d(-10.0), "right_elbow": _d(-20.0),
-    "head": 0.0,
-}
-
 # All-zero pose of the MJCF: legs straight, arms hanging straight against the body,
 # head facing forward. This is the reference pose used for zero-offset calibration.
 ZERO_POSE: dict[str, float] = {n: 0.0 for n in JOINTS}
+
+# Use the same reference pose when standing in both calib and run.
+STAND_POSE: dict[str, float] = dict(ZERO_POSE)
 
 # MJCF joint ranges (rad, sim convention).
 JOINT_RANGE: dict[str, tuple[float, float]] = {

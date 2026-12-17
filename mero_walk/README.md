@@ -96,7 +96,23 @@ mero run
 
 처음 걸릴 때는 **로봇 위를 손으로 잡을 준비**를 하고, 제자리걸음(속도 0) → `↑` 한두 번(0.05~0.10 m/s) 순서로 올리세요.
 
-**걷기 로그**: `SPACE`로 걷기를 시작하면 `logs/walk_YYYYmmdd_HHMMSS.csv`에 제어 틱마다 한 줄씩 기록하고, 멈춰서 서 있는 상태가 되거나 넘어지거나 토크가 꺼지면 닫습니다(상태줄에 경로 표시). 열: 시간·상태, 명령(cmd_des/cmd), IMU(acc, gyro_imu, gyro_body, grav, quat, 나이), 19개 관절 q/dq, 정책 관측 `obs_*`와 원시 행동 `act_*`, 모터 목표 `tgt_*`, 전압, 읽기 오류, 그 틱의 메시지(`event`). 같은 이름의 `.json`에 정책·게인·보정값이 들어 있습니다. 노트북으로 가져오기: `scp orangepi@<로봇IP>:mero_walk/logs/walk_* .` 끄려면 `config.json`에 `"log": {"walk": false}`.
+**걷기 로그**는 `SPACE`로 시작할 때 열리고, 서기 복귀·넘어짐·토크 해제 시 닫힙니다. `logs/walk_YYYYmmdd_HHMMSS.csv`에 틱별 명령, IMU, 실측 관절각 `q_*`, 속도 `dq_*`, 관측 `obs_*`, 행동 `act_*`, 정책이 요청한 목표 `tgt_*`, 제한 및 엔코더 단위 변환 후 전송한 목표 `sent_*`, 전압과 이벤트를 기록합니다. 같은 이름의 JSON에는 정책, 게인, 보정값이 들어갑니다. 로깅을 끄려면 `config.json`에 `"log": {"walk": false}`를 설정하세요.
+
+### 느린 전진 CPG 실험
+
+```bash
+python -m mero run --cpg models/cpg_slow.json
+```
+
+MERO 작업 폴더에서 런타임의 Python으로 실행합니다. 예를 들어 Orange Pi에서 `root`로 접속했다면 `/home/orangepi/microban/.venv/bin/python`을 쓰세요. `t`로 서고, `SPACE`로 준비한 뒤 `↑`로 전진합니다. `SPACE`는 서기로 복귀하고 `k`는 즉시 토크를 끕니다. CPG는 전진 전용이며 22.5 Hz로 실행됩니다. 실기는 5 V 모터 전원 구성을 기준으로 하며, 토크를 켜기 전에 각 모터 입력이 XL330 정격 범위인 3.7–6.0 V인지 확인합니다. [ROBOTIS XL330-M288 사양](https://emanual.robotis.com/docs/en/dxl/x/xl330-m288/#specifications)
+
+| 프로필 | 시험 변수 |
+| --- | --- |
+| `cpg_slow.json` | 기본 CPG, 30틱 주기 |
+| `cpg_kp_knees.json` | 서기와 무릎 Kp 상향, 30틱 주기 |
+| `cpg_kp_slow_start.json` | 36틱 주기, 낮은 발 들기 목표와 완만한 시작. 시뮬레이션에서만 시험했으며 전압과 보정 오차에 따라 넘어지는 경우가 있었습니다. |
+
+CPG CSV에는 위상, 스윙 다리, 초기 진폭 비율, 무릎·발목 Pitch의 Kp, 게인 및 목표각 쓰기 시간도 들어갑니다. 하드웨어 없이 확인하려면 `python -m mero.sim.harness --cpg models/cpg_slow.json --vx 0.05 --seconds 12`를 실행하세요. 독립적인 실물 보행은 아직 검증 중입니다.
 
 자동 보호:
 - **넘어짐**(몸통 60° 이상 기울어짐) → 토크 OFF. 세운 뒤 `t`.

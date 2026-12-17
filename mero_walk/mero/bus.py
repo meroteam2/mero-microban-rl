@@ -214,17 +214,22 @@ class MotorBus:
         lo, hi = JOINT_RANGE[name]
         return min(max(q, lo), hi)
 
-    def write_goal(self, targets: dict[str, float]) -> None:
+    def write_goal(self, targets: dict[str, float]) -> dict[str, float]:
+        """Send position goals and return their effective joint angles after conversion."""
         items = []
+        sent = {}
         for n, q in targets.items():
-            raw = self.cal.joints[n].to_raw(self.clamp(n, q))
+            joint_cal = self.cal.joints[n]
+            raw = joint_cal.to_raw(self.clamp(n, q))
             if n in self.multiturn:
-                raw += self.turn[n]               # Extended Position mode takes any turn
+                goal = raw + self.turn[n]           # Extended Position mode takes any turn
             else:
-                raw = min(max(raw, 0), 4095)
-            items.append((MOTOR_ID[n], dxl.s32(raw)))
+                raw = goal = min(max(raw, 0), 4095)
+            items.append((MOTOR_ID[n], dxl.s32(goal)))
+            sent[n] = joint_cal.to_sim(raw)
         if items:
             self.p.sync_write(dxl.ADDR_GOAL_POSITION, 4, items)
+        return sent
 
     def torque(self, on: bool, joints: list[str] | None = None) -> None:
         names = list(joints or self.joints)
@@ -248,6 +253,9 @@ class MotorBus:
     def set_kp(self, kp: int, joints: list[str] | None = None) -> None:
         ids = [MOTOR_ID[n] for n in (joints or self.joints)]
         self.p.sync_write(dxl.ADDR_POSITION_P, 2, [(i, dxl.u16(kp)) for i in ids])
+
+    def set_joint_kp(self, gains: dict[str, int]) -> None:
+        self.p.sync_write(dxl.ADDR_POSITION_P, 2, [(MOTOR_ID[n], dxl.u16(kp)) for n, kp in gains.items()])
 
     def no_profile(self) -> None:
         """Profile velocity/acceleration 0 = goal positions are tracked immediately."""

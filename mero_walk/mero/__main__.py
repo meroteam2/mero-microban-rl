@@ -28,8 +28,12 @@ def main(argv=None) -> int:
     sub.add_parser("calib")
     r = sub.add_parser("run")
     r.add_argument("--hz", type=float, default=None)
-    r.add_argument("--policy", default=None, help="ONNX 경로 (기본 models/walk.onnx)")
+    gait = r.add_mutually_exclusive_group()
+    gait.add_argument("--policy", default=None, help="ONNX 경로 (기본 models/walk.onnx)")
+    gait.add_argument("--cpg", help="느린 전진 보행용 CPG 설정 JSON")
     r.add_argument("--gyro-frame", choices=["imu", "body"], default=None)
+    r.add_argument("--stand-hip-pitch", type=float, choices=(-10.0, -5.0, 0.0),
+                   help="서기 자세의 양쪽 엉덩이 Pitch 목표 (도)")
     r.add_argument("--no-stream", action="store_true")
     sb = sub.add_parser("set-baud"); sb.add_argument("new_baud", type=int)
     sub.add_parser("swap-leg-ids", help="왼/오른 다리 모터 ID(11~16 <-> 21~26) 맞바꾸기")

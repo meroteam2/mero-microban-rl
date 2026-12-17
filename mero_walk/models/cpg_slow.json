@@ -1,0 +1,19 @@
+{
+  "control_hz": 22.5,
+  "cycle_steps": 30,
+  "params": {
+    "stride_m": 0.020024332543435972,
+    "lift_m": 0.041331349343812995,
+    "bend_rad": 0.5075894778142345,
+    "sway_rad": 0.09121596145590549,
+    "sway_lead_cycles": 0.07161866785833823,
+    "lean_rad": 0.02046915255039053,
+    "roll_feedback": 0.6780579253025475,
+    "pitch_feedback_m": 0.00012789035524435116,
+    "ankle_comp": 0.7502435986030778,
+    "foot_trim_m": -0.024407349641359672,
+    "ankle_balance_pitch": 1.7755647216736596,
+    "ankle_balance_roll": 0.5803081969054121,
+    "stance_kp_scale": 2.908764481202437
+  }
+}
